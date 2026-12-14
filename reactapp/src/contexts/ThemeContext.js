@@ -13,17 +13,19 @@ export const useTheme = () => {
 export const ThemeProvider = ({ children }) => {
   const [isDark, setIsDark] = useState(() => {
     const saved = localStorage.getItem('theme');
-    return saved === 'dark' || document.body.classList.contains('dark-mode');
+    if (saved === 'light') return false;
+    return true;
   });
 
   useEffect(() => {
+    const theme = isDark ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', theme);
     if (isDark) {
       document.body.classList.add('dark-mode');
-      localStorage.setItem('theme', 'dark');
     } else {
       document.body.classList.remove('dark-mode');
-      localStorage.setItem('theme', 'light');
     }
+    localStorage.setItem('theme', theme);
   }, [isDark]);
 
   const toggleTheme = () => setIsDark(prev => !prev);

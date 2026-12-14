@@ -231,7 +231,9 @@ function Navbar({ user, onLogout }) {
         {user.role === "MENTOR" && <NavLink to="/add-question">Add Question</NavLink>}
         {user.role === "USER" && <NavLink to="/take-quiz">Take Quiz</NavLink>}
         {user.role === "USER" && <NavLink to="/results">Results</NavLink>}
-        {user.role === "MENTOR" && <NavLink to="/mentor-dashboard">Mentor</NavLink>}
+        {user.role === "USER" && <NavLink to="/review">Smart Review</NavLink>}
+        {user.role === "MENTOR" && <NavLink to="/mentor-dashboard">Cohort</NavLink>}
+        <NavLink to="/leaderboard">Leaderboard</NavLink>
       </nav>
       <div className="topbar-actions">
         <button
@@ -1531,8 +1533,9 @@ function AdminUsers({ currentUser }) {
 
 function QuizForm({ onCreated }) {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ title: "", description: "", timeLimit: 10 });
+  const [form, setForm] = useState({ title: "", description: "", timeLimit: 10, difficulty: "Beginner" });
   const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const role = localStorage.getItem("role");
 
   if (!["ADMIN", "MENTOR"].includes(role)) {
@@ -1542,28 +1545,44 @@ function QuizForm({ onCreated }) {
   const submit = async (event) => {
     event.preventDefault();
     setMessage("");
+    setSubmitting(true);
     try {
       const response = await axios.post(`${API_BASE_URL}/quizzes/add`, form);
       onCreated(response.data ?? form);
-      setMessage("Quiz created successfully.");
-      setForm({ title: "", description: "", timeLimit: 10 });
+      setMessage("Quiz created successfully. You can now add questions to it.");
+      setForm({ title: "", description: "", timeLimit: 10, difficulty: "Beginner" });
     } catch {
-      const localQuiz = { ...form, id: Date.now(), questionCount: 0, difficulty: "Draft" };
+      const localQuiz = { ...form, id: Date.now(), questionCount: 0 };
       onCreated(localQuiz);
       setMessage("Saved locally because the API did not respond.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <FormShell title="Create quiz" subtitle="Build a clean quiz shell before adding questions.">
+    <FormShell title="Create quiz" subtitle="Configure quiz metadata and time limit before adding questions.">
       {message && <div className="notice success">{message}</div>}
       <form className="form-grid" onSubmit={submit}>
         <label>Quiz title<input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required /></label>
         <label>Description<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} rows="4" /></label>
-        <label>Time limit<input min="1" max="180" type="number" value={form.timeLimit} onChange={(event) => setForm({ ...form, timeLimit: event.target.value })} /></label>
+        <div className="two-column">
+          <label>
+            Time limit (minutes)
+            <input min="1" max="180" type="number" value={form.timeLimit} onChange={(event) => setForm({ ...form, timeLimit: event.target.value })} />
+          </label>
+          <label>
+            Difficulty
+            <select value={form.difficulty} onChange={(event) => setForm({ ...form, difficulty: event.target.value })}>
+              <option value="Beginner">Beginner</option>
+              <option value="Intermediate">Intermediate</option>
+              <option value="Advanced">Advanced</option>
+            </select>
+          </label>
+        </div>
         <div className="runner-actions">
-          <button className="button primary" type="submit">Create quiz</button>
-          <button className="button soft" onClick={() => navigate("/add-question")} type="button">Add questions</button>
+          <button className="button primary" disabled={submitting} type="submit">{submitting ? "Creating..." : "Create quiz"}</button>
+          <button className="button soft" onClick={() => navigate("/add-question")} type="button">Add questions →</button>
         </div>
       </form>
     </FormShell>
@@ -1574,6 +1593,8 @@ function QuestionForm({ quizzes }) {
   const [form, setForm] = useState({ quizId: quizzes[0]?.id ?? "", questionText: "" });
   const [options, setOptions] = useState(["", "", "", ""]);
   const [correctIndex, setCorrectIndex] = useState(0);
+  const [existingQuestions, setExistingQuestions] = useState([]);
+  const [loadingBank, setLoadingBank] = useState(false);
   const [message, setMessage] = useState("");
   const role = localStorage.getItem("role");
 
@@ -1581,8 +1602,42 @@ function QuestionForm({ quizzes }) {
     if (!form.quizId && quizzes[0]) setForm((value) => ({ ...value, quizId: quizzes[0].id }));
   }, [quizzes, form.quizId]);
 
+  useEffect(() => {
+    if (!form.quizId) {
+      setExistingQuestions([]);
+      return;
+    }
+    let active = true;
+    setLoadingBank(true);
+    axios
+      .get(`${API_BASE_URL}/quizzes/${form.quizId}/questions/get`)
+      .then((res) => {
+        if (!active) return;
+        setExistingQuestions(Array.isArray(res.data) ? res.data.map(normalizeQuestion) : []);
+        setLoadingBank(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setExistingQuestions([]);
+        setLoadingBank(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [form.quizId]);
+
   if (!["ADMIN", "MENTOR"].includes(role)) {
     return <AccessDenied message="Only administrators and mentors can add questions." />;
+  }
+
+  if (quizzes.length === 0) {
+    return (
+      <div className="empty-state">
+        <span className="eyebrow">No quizzes yet</span>
+        <p>Create a quiz first before adding questions.</p>
+        <Link className="button primary" to="/create-quiz">Create quiz</Link>
+      </div>
+    );
   }
 
   const submit = async (event) => {
@@ -1594,7 +1649,9 @@ function QuestionForm({ quizzes }) {
     };
 
     try {
-      await axios.post(`${API_BASE_URL}/quizzes/${form.quizId}/questions`, payload);
+      const response = await axios.post(`${API_BASE_URL}/quizzes/${form.quizId}/questions`, payload);
+      const saved = normalizeQuestion(response.data ?? payload, existingQuestions.length);
+      setExistingQuestions((prev) => [...prev, saved]);
       setMessage("Question added successfully.");
     } catch {
       setMessage("Question staged locally because the API did not respond.");
@@ -1606,7 +1663,7 @@ function QuestionForm({ quizzes }) {
   };
 
   return (
-    <FormShell title="Add question" subtitle="Use clear options and mark exactly one correct answer.">
+    <FormShell title="Add question" subtitle="Write clear options and select the single correct answer.">
       {message && <div className="notice success">{message}</div>}
       <form className="form-grid" onSubmit={submit}>
         <label>
@@ -1627,6 +1684,31 @@ function QuestionForm({ quizzes }) {
         </div>
         <button className="button primary" type="submit">Add question</button>
       </form>
+
+      <div className="section" style={{ marginTop: "2rem" }}>
+        <div className="section-heading with-action">
+          <div>
+            <h3>Questions in this quiz</h3>
+            <p>{loadingBank ? "Loading..." : `${existingQuestions.length} question${existingQuestions.length === 1 ? "" : "s"}`}</p>
+          </div>
+        </div>
+        {existingQuestions.length > 0 && (
+          <div className="question-bank-list">
+            {existingQuestions.map((q, idx) => (
+              <article className="question-bank-item" key={q.id ?? idx}>
+                <strong>{idx + 1}. {q.questionText}</strong>
+                <div className="question-bank-options">
+                  {q.options.map((opt, optIdx) => (
+                    <span className={`option-chip ${opt.correct ? "correct" : ""}`} key={opt.id ?? optIdx}>
+                      {String.fromCharCode(65 + optIdx)}. {opt.optionText}
+                    </span>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
     </FormShell>
   );
 }
