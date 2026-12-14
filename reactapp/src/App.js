@@ -6,6 +6,7 @@ import {
   Navigate,
   Route,
   Routes,
+  useLocation,
   useNavigate,
   useParams,
 } from "react-router-dom";
@@ -13,93 +14,6 @@ import "./App.css";
 
 const API_BASE_URL = "https://quiz-management-platform.onrender.com/api";
 const QUIZ_ATTEMPT_HISTORY_KEY = "quizAttemptHistory";
-
-const MOCK_QUIZZES = [
-  {
-    id: 1,
-    title: "Java Fundamentals",
-    description: "Core Java syntax, OOP, collections, and exception handling.",
-    timeLimit: 12,
-    questionCount: 5,
-    difficulty: "Beginner",
-  },
-  {
-    id: 2,
-    title: "Spring Boot APIs",
-    description: "REST controllers, services, repositories, validation, and status codes.",
-    timeLimit: 15,
-    questionCount: 5,
-    difficulty: "Intermediate",
-  },
-  {
-    id: 3,
-    title: "React Essentials",
-    description: "Components, hooks, routing, state, forms, and rendering patterns.",
-    timeLimit: 10,
-    questionCount: 5,
-    difficulty: "Beginner",
-  },
-];
-
-const MOCK_QUESTIONS = [
-  {
-    id: 11,
-    questionText: "Which hook is used to manage local component state in React?",
-    options: [
-      { id: 111, optionText: "useState", correct: true },
-      { id: 112, optionText: "useRoute", correct: false },
-      { id: 113, optionText: "useClass", correct: false },
-      { id: 114, optionText: "useRender", correct: false },
-    ],
-  },
-  {
-    id: 12,
-    questionText: "Which Spring annotation marks a class as a REST controller?",
-    options: [
-      { id: 121, optionText: "@Service", correct: false },
-      { id: 122, optionText: "@Repository", correct: false },
-      { id: 123, optionText: "@RestController", correct: true },
-      { id: 124, optionText: "@Entity", correct: false },
-    ],
-  },
-  {
-    id: 13,
-    questionText: "What does HTTP 201 usually mean?",
-    options: [
-      { id: 131, optionText: "Unauthorized", correct: false },
-      { id: 132, optionText: "Created", correct: true },
-      { id: 133, optionText: "Bad request", correct: false },
-      { id: 134, optionText: "No content", correct: false },
-    ],
-  },
-  {
-    id: 14,
-    questionText: "Which Java collection stores unique values?",
-    options: [
-      { id: 141, optionText: "List", correct: false },
-      { id: 142, optionText: "Queue", correct: false },
-      { id: 143, optionText: "Set", correct: true },
-      { id: 144, optionText: "ArrayList", correct: false },
-    ],
-  },
-  {
-    id: 15,
-    questionText: "Which command creates an optimized React production build?",
-    options: [
-      { id: 151, optionText: "npm run build", correct: true },
-      { id: 152, optionText: "npm run eject", correct: false },
-      { id: 153, optionText: "npm test", correct: false },
-      { id: 154, optionText: "npm init", correct: false },
-    ],
-  },
-];
-
-const MOCK_ACCOUNTS = [
-  { id: 101, name: "Aarav Student", role: "USER" },
-  { id: 102, name: "Diya Student", role: "USER" },
-  { id: 201, name: "Dev Mentor", role: "MENTOR" },
-  { id: 202, name: "Mira Mentor", role: "MENTOR" },
-];
 
 function getStoredUser() {
   try {
@@ -214,24 +128,43 @@ function useCurrentUser() {
   return { user, login, logout };
 }
 
-function App() {
-  const auth = useCurrentUser();
-  const [quizzes, setQuizzes] = useState(MOCK_QUIZZES);
+function useTheme() {
+  const [theme, setTheme] = useState(() => localStorage.getItem("qf-theme") || "dark");
 
   useEffect(() => {
-    let active = true;
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("qf-theme", theme);
+  }, [theme]);
 
+  const toggle = () => setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  return { theme, toggle };
+}
+
+function App() {
+  const auth = useCurrentUser();
+  const { theme, toggle: toggleTheme } = useTheme();
+  const [quizzes, setQuizzes] = useState([]);
+  const [quizzesLoading, setQuizzesLoading] = useState(true);
+  const [quizzesError, setQuizzesError] = useState("");
+
+  const loadQuizzes = () => {
+    setQuizzesLoading(true);
+    setQuizzesError("");
     axios
       .get(`${API_BASE_URL}/quizzes/get`)
       .then((response) => {
-        if (!active || !Array.isArray(response.data) || response.data.length === 0) return;
-        setQuizzes(response.data.map(normalizeQuiz));
+        setQuizzes(Array.isArray(response.data) ? response.data.map(normalizeQuiz) : []);
+        setQuizzesLoading(false);
       })
-      .catch(() => setQuizzes(MOCK_QUIZZES));
+      .catch(() => {
+        setQuizzes([]);
+        setQuizzesError("Unable to load quizzes from the server.");
+        setQuizzesLoading(false);
+      });
+  };
 
-    return () => {
-      active = false;
-    };
+  useEffect(() => {
+    loadQuizzes();
   }, []);
 
   return (
@@ -242,12 +175,12 @@ function App() {
         <Route
           path="/*"
           element={
-            <ProtectedShell auth={auth}>
+            <ProtectedShell auth={auth} theme={theme} onToggleTheme={toggleTheme}>
               <Routes>
-                <Route path="/home" element={<Home user={auth.user} quizzes={quizzes} />} />
+                <Route path="/home" element={<Home user={auth.user} quizzes={quizzes} loading={quizzesLoading} error={quizzesError} onRetry={loadQuizzes} />} />
                 <Route path="/create-quiz" element={<QuizForm onCreated={(quiz) => setQuizzes((items) => [normalizeQuiz(quiz, items.length), ...items])} />} />
                 <Route path="/add-question" element={<QuestionForm quizzes={quizzes} />} />
-                <Route path="/take-quiz" element={<QuizSelection quizzes={quizzes} />} />
+                <Route path="/take-quiz" element={<QuizSelection quizzes={quizzes} loading={quizzesLoading} error={quizzesError} />} />
                 <Route path="/take-quiz/:quizId" element={<QuizRunner quizzes={quizzes} user={auth.user} />} />
                 <Route path="/results/:quizId" element={<QuizResult />} />
                 <Route path="/results" element={<Results user={auth.user} />} />
@@ -263,18 +196,18 @@ function App() {
   );
 }
 
-function ProtectedShell({ auth, children }) {
+function ProtectedShell({ auth, theme, onToggleTheme, children }) {
   if (!auth.user) return <Navigate to="/" replace />;
 
   return (
     <div className="app-shell">
-      <Navbar user={auth.user} onLogout={auth.logout} />
+      <Navbar user={auth.user} onLogout={auth.logout} theme={theme} onToggleTheme={onToggleTheme} />
       <main className="app-main">{children}</main>
     </div>
   );
 }
 
-function Navbar({ user, onLogout }) {
+function Navbar({ user, onLogout, theme, onToggleTheme }) {
   const navigate = useNavigate();
 
   const logout = () => {
@@ -297,30 +230,123 @@ function Navbar({ user, onLogout }) {
         {user.role === "MENTOR" && <NavLink to="/add-question">Add Question</NavLink>}
         {user.role === "USER" && <NavLink to="/take-quiz">Take Quiz</NavLink>}
         {user.role === "USER" && <NavLink to="/results">Results</NavLink>}
-        {user.role === "MENTOR" && <NavLink to="/mentor-dashboard">Mentor</NavLink>}
+        {user.role === "MENTOR" && <NavLink to="/mentor-dashboard">Cohort</NavLink>}
       </nav>
-      <div className="user-chip">
-        <span>{user.name}</span>
-        <strong>{user.role}</strong>
+      <div className="topbar-actions">
+        <button
+          className="icon-button"
+          onClick={onToggleTheme}
+          type="button"
+          title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          aria-label="Toggle color theme"
+        >
+          {theme === "dark" ? "☀" : "☾"}
+        </button>
+        <div className="user-chip">
+          <span>{user.name}</span>
+          <strong>{user.role}</strong>
+        </div>
+        <button className="button ghost small" onClick={logout} type="button">
+          Log out
+        </button>
       </div>
-      <button className="button ghost" onClick={logout} type="button">
-        Log out
-      </button>
     </header>
   );
 }
 
 function NavLink({ to, children }) {
+  const { pathname } = useLocation();
+  const active = pathname === to || pathname.startsWith(`${to}/`);
   return (
-    <Link className="nav-link" to={to}>
+    <Link className={`nav-link ${active ? "active" : ""}`} to={to}>
       {children}
     </Link>
+  );
+}
+
+const ROLE_SHOWCASE = {
+  USER: {
+    label: "Student",
+    title: "Focused, timed assessments",
+    summary: "Navigate questions with keyboard shortcuts (1-4), flag tricky items for review, and inspect live quiz standings.",
+    metrics: [
+      { k: "Shortcuts", v: "1-4 / ← →" },
+      { k: "Pass mark", v: "70%" },
+      { k: "Auto-save", v: "Instant" },
+    ],
+  },
+  MENTOR: {
+    label: "Mentor",
+    title: "Cohort analytics & gradebook",
+    summary: "Filter learners by mastery tier, spot who needs review early, inspect full attempt timelines, and export CSV reports.",
+    metrics: [
+      { k: "Filters", v: "4 tiers" },
+      { k: "Export", v: "CSV ready" },
+      { k: "Drilldown", v: "Per learner" },
+    ],
+  },
+  ADMIN: {
+    label: "Admin",
+    title: "Assessment & user governance",
+    summary: "Publish new quizzes, author multi-option questions, and manage student and mentor accounts from one console.",
+    metrics: [
+      { k: "Authoring", v: "Live sync" },
+      { k: "Accounts", v: "Role-based" },
+      { k: "Access", v: "Protected" },
+    ],
+  },
+};
+
+function AuthShowcase() {
+  const [activeRole, setActiveRole] = useState("USER");
+  const current = ROLE_SHOWCASE[activeRole];
+
+  return (
+    <section className="auth-art" aria-label="Platform capabilities">
+      <div className="auth-art-grid" aria-hidden="true" />
+      <div className="auth-showcase">
+        <div className="showcase-brand">
+          <span className="brand-mark">QF</span>
+          <span>QuizForge Assessment Engine</span>
+        </div>
+
+        <div className="showcase-tabs" role="tablist" aria-label="Preview workspace by role">
+          {Object.entries(ROLE_SHOWCASE).map(([key, item]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={activeRole === key}
+              className={`showcase-tab ${activeRole === key ? "active" : ""}`}
+              onClick={() => setActiveRole(key)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="showcase-card">
+          <span className="eyebrow">{current.label} workspace</span>
+          <h2>{current.title}</h2>
+          <p>{current.summary}</p>
+          <div className="showcase-metrics">
+            {current.metrics.map((m) => (
+              <div className="showcase-metric" key={m.k}>
+                <span>{m.k}</span>
+                <strong>{m.v}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
 function Login({ auth }) {
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: "", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -350,17 +376,11 @@ function Login({ auth }) {
 
   return (
     <main className="auth-page">
-      <section className="auth-art" aria-hidden="true">
-        <div className="auth-scorecard">
-          <span className="eyebrow">Live assessment</span>
-          <strong>91%</strong>
-          <p>Class mastery trending up this week.</p>
-        </div>
-      </section>
+      <AuthShowcase />
       <section className="auth-panel">
-        <span className="eyebrow">QuizForge Platform</span>
-        <h1>Sign in to manage and attend quizzes.</h1>
-        <p className="muted">A polished workspace for students, admins, and mentors.</p>
+        <span className="eyebrow">Sign in</span>
+        <h1>Welcome back</h1>
+        <p className="muted">Enter your credentials to open your workspace.</p>
         {error && <div className="notice error">{error}</div>}
         <form className="stack" onSubmit={doLogin}>
           <label>
@@ -370,25 +390,37 @@ function Login({ auth }) {
               onChange={(event) => setForm({ ...form, email: event.target.value })}
               placeholder="you@example.com"
               type="email"
+              autoComplete="email"
               required
             />
           </label>
           <label>
             Password
-            <input
-              value={form.password}
-              onChange={(event) => setForm({ ...form, password: event.target.value })}
-              placeholder="Enter password"
-              type="password"
-              required
-            />
+            <div className="input-with-action">
+              <input
+                value={form.password}
+                onChange={(event) => setForm({ ...form, password: event.target.value })}
+                placeholder="Enter your password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                required
+              />
+              <button
+                className="input-action"
+                onClick={() => setShowPassword((prev) => !prev)}
+                type="button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
           </label>
           <button className="button primary" disabled={loading} type="submit">
             {loading ? "Signing in..." : "Sign in"}
           </button>
         </form>
         <p className="auth-footer">
-          New here? <Link to="/signup">Create an account</Link>
+          New to QuizForge? <Link to="/signup">Create an account</Link>
         </p>
       </section>
     </main>
@@ -507,39 +539,111 @@ function Signup({ auth }) {
   );
 }
 
-function Home({ user, quizzes }) {
+function Home({ user, quizzes, loading, error, onRetry }) {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const [difficulty, setDifficulty] = useState("ALL");
+
+  const difficulties = ["ALL", ...Array.from(new Set(quizzes.map((q) => q.difficulty).filter(Boolean)))];
+  const filteredQuizzes = quizzes.filter((quiz) => {
+    const matchesQuery = `${quiz.title} ${quiz.description}`.toLowerCase().includes(query.toLowerCase());
+    const matchesDiff = difficulty === "ALL" || quiz.difficulty === difficulty;
+    return matchesQuery && matchesDiff;
+  });
+
   const stats = [
-    { label: "Available quizzes", value: quizzes.length },
-    { label: "Role", value: user.role },
-    { label: "Avg pass mark", value: "70%" },
+    { label: "Published quizzes", value: loading ? "—" : quizzes.length },
+    { label: "Your role", value: user.role },
+    { label: "Pass threshold", value: "70%" },
   ];
 
   return (
     <section className="page-grid">
-      <div className="hero-band">
+      <div className="command-header">
         <div>
-          <span className="eyebrow">Welcome back</span>
+          <span className="eyebrow">Workspace · {user.role}</span>
           <h1>{user.name}</h1>
-          <p>Pick up your next quiz workflow from a cleaner, role-aware dashboard.</p>
+          <p className="muted">Launch assessments, filter by difficulty, or jump straight into your workflow.</p>
         </div>
-        <RoleAction role={user.role} />
+        <div className="runner-actions">
+          {user.role === "MENTOR" && <Link className="button soft" to="/mentor-dashboard">Open cohort</Link>}
+          <RoleAction role={user.role} />
+        </div>
       </div>
+
       <div className="stat-grid">
         {stats.map((stat) => (
           <article className="stat-card" key={stat.label}>
             <span>{stat.label}</span>
-            <strong>{stat.value}</strong>
+            <strong className="tabular">{stat.value}</strong>
           </article>
         ))}
       </div>
+
       <section className="section">
-        <div className="section-heading">
-          <h2>Current quiz catalog</h2>
-          <p>{quizzes.length} quizzes ready for assignment or practice.</p>
+        <div className="section-heading with-action">
+          <div>
+            <h2>Quiz catalog</h2>
+            <p>{loading ? "Loading quizzes..." : `${filteredQuizzes.length} of ${quizzes.length} published quizzes`}</p>
+          </div>
         </div>
-        <div className="card-grid">
-          {quizzes.map((quiz) => <QuizCard quiz={quiz} key={quiz.id} />)}
-        </div>
+
+        {!loading && !error && quizzes.length > 0 && (
+          <div className="toolbar-row">
+            <input
+              className="search-input toolbar-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Filter quizzes by title or topic..."
+              aria-label="Filter quizzes"
+            />
+            <div className="filter-pills" role="tablist" aria-label="Filter by difficulty">
+              {difficulties.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  className={`filter-pill ${difficulty === level ? "active" : ""}`}
+                  onClick={() => setDifficulty(level)}
+                >
+                  {level === "ALL" ? "All levels" : level}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="empty-state">
+            <span className="eyebrow">Loading</span>
+            <p>Fetching quizzes from the server.</p>
+          </div>
+        ) : error ? (
+          <div className="empty-state">
+            <span className="eyebrow">Connection issue</span>
+            <p>{error}</p>
+            <button className="button soft" onClick={onRetry} type="button">Retry</button>
+          </div>
+        ) : filteredQuizzes.length > 0 ? (
+          <div className="card-grid">
+            {filteredQuizzes.map((quiz) => (
+              <QuizCard
+                quiz={quiz}
+                key={quiz.id}
+                onClick={() => navigate(user.role === "USER" ? `/take-quiz/${quiz.id}` : "/add-question")}
+                actionLabel={user.role === "USER" ? "Start →" : "Manage →"}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <span className="eyebrow">{quizzes.length === 0 ? "No quizzes yet" : "No matches"}</span>
+            <p>
+              {quizzes.length === 0
+                ? "Quizzes created by mentors or administrators will appear here."
+                : "Try clearing your search or difficulty filter."}
+            </p>
+          </div>
+        )}
       </section>
     </section>
   );
@@ -551,24 +655,24 @@ function RoleAction({ role }) {
   return <Link className="button primary" to="/take-quiz">Start quiz</Link>;
 }
 
-function QuizCard({ quiz, selected, onClick }) {
+function QuizCard({ quiz, selected, onClick, actionLabel }) {
   return (
-    <article className={`quiz-card ${selected ? "selected" : ""}`} onClick={onClick}>
+    <article className={`quiz-card ${selected ? "selected" : ""} ${onClick ? "interactive" : ""}`} onClick={onClick}>
       <div className="card-topline">
         <span className="pill">{quiz.difficulty}</span>
-        <span>{quiz.timeLimit} min</span>
+        <span className="tabular">{quiz.timeLimit} min</span>
       </div>
       <h3>{quiz.title}</h3>
       <p>{quiz.description}</p>
       <div className="quiz-meta">
         <span>{quiz.questionCount} questions</span>
-        <span>Pass 70%</span>
+        <span>{actionLabel || "Pass 70%"}</span>
       </div>
     </article>
   );
 }
 
-function QuizSelection({ quizzes }) {
+function QuizSelection({ quizzes, loading, error }) {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(quizzes[0]?.id);
   const selected = quizzes.find((quiz) => String(quiz.id) === String(selectedId));
@@ -578,19 +682,44 @@ function QuizSelection({ quizzes }) {
     if (!selectedId && quizzes[0]) setSelectedId(quizzes[0].id);
   }, [quizzes, selectedId]);
 
+  if (loading) {
+    return (
+      <div className="empty-state">
+        <span className="eyebrow">Loading</span>
+        <p>Loading available assessments.</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="empty-state">
+        <span className="eyebrow">Error</span>
+        <p>{error}</p>
+      </div>
+    );
+  }
+
   return (
     <section className="two-column">
       <div>
         <div className="section-heading">
-          <span className="eyebrow">Quiz selection</span>
-          <h1>Choose your next assessment.</h1>
+          <span className="eyebrow">Assessments</span>
+          <h1>Select an assessment</h1>
         </div>
         <input className="search-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search quizzes" />
-        <div className="card-grid tight">
-          {filtered.map((quiz) => (
-            <QuizCard quiz={quiz} selected={String(selectedId) === String(quiz.id)} onClick={() => setSelectedId(quiz.id)} key={quiz.id} />
-          ))}
-        </div>
+        {filtered.length > 0 ? (
+          <div className="card-grid tight">
+            {filtered.map((quiz) => (
+              <QuizCard quiz={quiz} selected={String(selectedId) === String(quiz.id)} onClick={() => setSelectedId(quiz.id)} key={quiz.id} />
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <span className="eyebrow">No matches</span>
+            <p>{quizzes.length === 0 ? "No quizzes have been published yet." : "No quizzes match your search."}</p>
+          </div>
+        )}
       </div>
       <aside className="summary-panel">
         <span className="eyebrow">Ready check</span>
@@ -613,28 +742,60 @@ function QuizRunner({ quizzes, user }) {
   const { quizId } = useParams();
   const navigate = useNavigate();
   const quiz = quizzes.find((item) => String(item.id) === String(quizId)) ?? normalizeQuiz({ id: quizId, title: `Quiz ${quizId}` });
-  const [questions, setQuestions] = useState(MOCK_QUESTIONS);
+  const [questions, setQuestions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [answers, setAnswers] = useState({});
+  const [flagged, setFlagged] = useState({});
   const [current, setCurrent] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState((quiz.timeLimit || 10) * 60);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    if (loading || questions.length === 0) return undefined;
+    const onKeyDown = (event) => {
+      const tag = event.target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const q = questions[current];
+      if (!q) return;
+      if (event.key >= "1" && event.key <= "9") {
+        const option = q.options[Number(event.key) - 1];
+        if (option) setAnswers((value) => ({ ...value, [q.id]: option.id }));
+      } else if (event.key === "ArrowRight") {
+        setCurrent((idx) => Math.min(questions.length - 1, idx + 1));
+      } else if (event.key === "ArrowLeft") {
+        setCurrent((idx) => Math.max(0, idx - 1));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [loading, questions, current]);
+
+  useEffect(() => {
     let active = true;
+    setLoading(true);
+    setError("");
     axios
       .get(`${API_BASE_URL}/quizzes/${quizId}/questions/get`)
       .then((response) => {
-        if (active && Array.isArray(response.data) && response.data.length) {
-          setQuestions(response.data.map(normalizeQuestion));
-        }
+        if (!active) return;
+        const list = Array.isArray(response.data) ? response.data.map(normalizeQuestion) : [];
+        setQuestions(list);
+        setLoading(false);
       })
-      .catch(() => setQuestions(MOCK_QUESTIONS));
+      .catch(() => {
+        if (!active) return;
+        setQuestions([]);
+        setError("Failed to load questions for this quiz.");
+        setLoading(false);
+      });
     return () => {
       active = false;
     };
   }, [quizId]);
 
   useEffect(() => {
+    if (loading || questions.length === 0) return undefined;
     if (secondsLeft <= 0) {
       submitQuiz(true);
       return undefined;
@@ -643,6 +804,25 @@ function QuizRunner({ quizzes, user }) {
     return () => window.clearTimeout(timer);
   });
 
+  if (loading) {
+    return (
+      <div className="empty-state">
+        <span className="eyebrow">Loading</span>
+        <p>Preparing quiz questions...</p>
+      </div>
+    );
+  }
+
+  if (error || questions.length === 0) {
+    return (
+      <div className="empty-state">
+        <span className="eyebrow">{error ? "Error" : "No questions"}</span>
+        <p>{error || "This quiz does not have any questions yet."}</p>
+        <Link className="button soft" to="/take-quiz">Back to quizzes</Link>
+      </div>
+    );
+  }
+
   const question = questions[current];
   const answeredCount = Object.keys(answers).length;
   const complete = answeredCount === questions.length;
@@ -650,6 +830,7 @@ function QuizRunner({ quizzes, user }) {
   const seconds = String(secondsLeft % 60).padStart(2, "0");
 
   const choose = (questionId, optionId) => setAnswers((value) => ({ ...value, [questionId]: optionId }));
+  const toggleFlag = (questionId) => setFlagged((value) => ({ ...value, [questionId]: !value[questionId] }));
 
   const submitQuiz = async (auto = false) => {
     if (submitting) return;
@@ -697,7 +878,7 @@ function QuizRunner({ quizzes, user }) {
         <div className="question-dots">
           {questions.map((item, index) => (
             <button
-              className={`${index === current ? "active" : ""} ${answers[item.id] ? "answered" : ""}`}
+              className={`${index === current ? "active" : ""} ${answers[item.id] ? "answered" : ""} ${flagged[item.id] ? "flagged" : ""}`}
               key={item.id}
               onClick={() => setCurrent(index)}
               type="button"
@@ -709,21 +890,32 @@ function QuizRunner({ quizzes, user }) {
         </div>
         <div className="progress-track"><span style={{ width: `${percent(answeredCount, questions.length)}%` }} /></div>
         <p>{answeredCount} of {questions.length} answered</p>
+        <p className="shortcut-hint">Tip: Press 1–4 to answer, ←/→ to navigate.</p>
       </aside>
       <article className="question-panel">
         <div className="card-topline">
           <span className="pill">{quiz.title}</span>
-          <span>Question {current + 1} of {questions.length}</span>
+          <div className="runner-actions">
+            <span>Question {current + 1} of {questions.length}</span>
+            <button
+              className={`button ghost small ${flagged[question.id] ? "flag-active" : ""}`}
+              onClick={() => toggleFlag(question.id)}
+              type="button"
+            >
+              {flagged[question.id] ? "Flagged" : "Flag"}
+            </button>
+          </div>
         </div>
         <h1>{question.questionText}</h1>
         <div className="option-list">
-          {question.options.map((option) => (
+          {question.options.map((option, idx) => (
             <button
               className={String(answers[question.id]) === String(option.id) ? "option selected" : "option"}
               key={option.id}
               onClick={() => choose(question.id, option.id)}
               type="button"
             >
+              <span className="keycap">{idx + 1}</span>
               <span>{option.optionText}</span>
             </button>
           ))}
@@ -745,7 +937,61 @@ function QuizRunner({ quizzes, user }) {
 
 function QuizResult() {
   const stored = sessionStorage.getItem("latestQuizResult");
-  const result = stored ? JSON.parse(stored) : { quizTitle: "Quiz", score: 4, totalQuestions: 5, completedAt: new Date().toISOString() };
+  const result = (() => {
+    try {
+      return stored ? JSON.parse(stored) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [boardLoading, setBoardLoading] = useState(Boolean(result?.quizId));
+
+  useEffect(() => {
+    if (!result?.quizId) {
+      setBoardLoading(false);
+      return;
+    }
+
+    let active = true;
+    setBoardLoading(true);
+    axios
+      .get(`${API_BASE_URL}/quiz-attempts/quizzes/${result.quizId}/attempts`)
+      .then((response) => {
+        if (!active) return;
+        const rows = Array.isArray(response.data) ? response.data : [];
+        const sorted = [...rows].sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          return new Date(a.completedAt || 0) - new Date(b.completedAt || 0);
+        });
+        setLeaderboard(sorted.slice(0, 5));
+        setBoardLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setLeaderboard([]);
+        setBoardLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [result?.quizId]);
+
+  if (!result) {
+    return (
+      <div className="empty-state">
+        <span className="eyebrow">No recent submission</span>
+        <p>Complete a quiz to view your score breakdown and ranking.</p>
+        <div className="runner-actions centered">
+          <Link className="button primary" to="/take-quiz">Browse quizzes</Link>
+          <Link className="button soft" to="/results">View history</Link>
+        </div>
+      </div>
+    );
+  }
+
   const scorePercent = percent(result.score, result.totalQuestions);
   const passed = scorePercent >= 70;
 
@@ -764,14 +1010,20 @@ function QuizResult() {
         </div>
       </article>
       <aside className="summary-panel">
-        <span className="eyebrow">Leaderboard snippet</span>
-        {["Diya", "Aarav", "You", "Meera"].map((name, index) => (
-          <div className="leader-row" key={name}>
-            <span>{index + 1}</span>
-            <strong>{name}</strong>
-            <em>{[96, 91, scorePercent, 86][index]}%</em>
-          </div>
-        ))}
+        <span className="eyebrow">Quiz standings</span>
+        {boardLoading ? (
+          <p className="muted">Loading rankings...</p>
+        ) : leaderboard.length > 0 ? (
+          leaderboard.map((entry, index) => (
+            <div className="leader-row" key={entry.id ?? `${entry.studentName}-${index}`}>
+              <span>{index + 1}</span>
+              <strong>{entry.studentName || `Student #${entry.userId ?? index + 1}`}</strong>
+              <em>{percent(entry.score, entry.totalQuestions || result.totalQuestions)}%</em>
+            </div>
+          ))
+        ) : (
+          <p className="muted">No other submissions recorded for this quiz yet.</p>
+        )}
       </aside>
     </section>
   );
@@ -864,11 +1116,26 @@ function Results({ user }) {
   );
 }
 
+function getInitials(name = "") {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "ST";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getStudentAverage(results = []) {
+  if (!results.length) return null;
+  const total = results.reduce((sum, item) => sum + percent(item.score, item.totalQuestions), 0);
+  return Math.round(total / results.length);
+}
+
 function MentorDashboard({ currentUser }) {
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("ALL");
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [selectedStudent, setSelectedStudent] = useState(null);
 
   useEffect(() => {
     if (!currentUser || currentUser.role !== "MENTOR") {
@@ -901,115 +1168,305 @@ function MentorDashboard({ currentUser }) {
         });
       })
       .catch(() => {
-        setError("Failed to load your mentees.");
+        setError("Failed to load assigned students.");
         setStudents([]);
         setLoading(false);
       });
   }, [currentUser]);
 
-  const filteredStudents = students.filter((student) =>
-    `${student.name} ${student.email ?? ""}`.toLowerCase().includes(query.toLowerCase())
-  );
-
-  const classAverage = filteredStudents.length
-    ? Math.round(
-      filteredStudents.reduce((total, student) => {
-        const latest = student.results?.[0];
-        return total + (latest ? percent(latest.score, latest.totalQuestions) : 0);
-      }, 0) / filteredStudents.length
-    )
-    : 0;
-
   if (!currentUser || currentUser.role !== "MENTOR") {
     return <AccessDenied message="Only mentors can view this page." />;
   }
 
+  const enrichedStudents = students.map((student) => {
+    const avgScore = getStudentAverage(student.results);
+    const latestAttempt = student.results?.[0] ?? null;
+    return { ...student, avgScore, latestAttempt };
+  });
+
+  const activeStudents = enrichedStudents.filter((s) => s.avgScore !== null);
+  const classAverage = activeStudents.length
+    ? Math.round(activeStudents.reduce((sum, s) => sum + s.avgScore, 0) / activeStudents.length)
+    : 0;
+  const passRate = activeStudents.length
+    ? Math.round((activeStudents.filter((s) => s.avgScore >= 70).length / activeStudents.length) * 100)
+    : 0;
+  const attentionCount = enrichedStudents.filter((s) => s.avgScore !== null && s.avgScore < 70).length;
+
+  const filteredStudents = enrichedStudents.filter((student) => {
+    const matchesQuery = `${student.name} ${student.email ?? ""} ${student.id}`
+      .toLowerCase()
+      .includes(query.toLowerCase());
+    if (!matchesQuery) return false;
+    if (filter === "HIGH") return student.avgScore !== null && student.avgScore >= 85;
+    if (filter === "ON_TRACK") return student.avgScore !== null && student.avgScore >= 70 && student.avgScore < 85;
+    if (filter === "ATTENTION") return student.avgScore !== null && student.avgScore < 70;
+    if (filter === "NOT_STARTED") return student.avgScore === null;
+    return true;
+  });
+
+  const exportCsv = () => {
+    const header = ["ID", "Name", "Attempts", "Average (%)", "Latest Quiz", "Latest Score"];
+    const rows = filteredStudents.map((s) => [
+      s.id,
+      `"${String(s.name || "").replace(/"/g, '""')}"`,
+      s.results?.length ?? 0,
+      s.avgScore ?? "N/A",
+      s.latestAttempt ? `"${String(s.latestAttempt.quizTitle || `Quiz ${s.latestAttempt.quizId}`).replace(/"/g, '""')}"` : "None",
+      s.latestAttempt ? `${s.latestAttempt.score}/${s.latestAttempt.totalQuestions}` : "N/A",
+    ]);
+    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "cohort-performance.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <section className="two-column mentor-layout">
-      <aside className="summary-panel mentor-card">
-        <span className="eyebrow">Mentor workspace</span>
-        <h1>Class pulse</h1>
-        <div className="stat-card embedded"><span>Class average</span><strong>{classAverage}%</strong></div>
-        <p>Review student performance and quickly identify who needs support.</p>
-      </aside>
-      <div>
-        <div className="section-heading">
-          <h1>Student grid</h1>
-          <p>{filteredStudents.length} learners in view.</p>
+    <section className="mentor-workspace">
+      <header className="section-heading with-action">
+        <div>
+          <span className="eyebrow">Cohort Analytics</span>
+          <h1>Student performance</h1>
+          <p>Monitor assigned learners, track pass rates, and review attempt history.</p>
         </div>
-        <input className="search-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search students or tracks" />
-        <div className="student-grid">
-          {loading ? (
-            <div className="empty-state">
-              <span className="eyebrow">Loading</span>
-              <p>Fetching your assigned students.</p>
-            </div>
-          ) : error ? (
-            <div className="empty-state">
-              <span className="eyebrow">Error</span>
-              <p>{error}</p>
-            </div>
-          ) : filteredStudents.length > 0 ? (
-            filteredStudents.map((student) => {
-              const latestAttempt = student.results?.[0];
-              const scorePercent = latestAttempt ? percent(latestAttempt.score, latestAttempt.totalQuestions) : 0;
-              const attemptCount = student.results?.length ?? 0;
-              return (
-                <article className="student-card" key={student.name}>
-                  <div>
-                    <h3>{student.name}</h3>
-                    <p>{student.email ?? `User #${student.id}`}</p>
-                  </div>
-                  <span className={`badge ${scorePercent >= 85 ? "good" : scorePercent >= 70 ? "warn" : "risk"}`}>{scorePercent}%</span>
-                  <p style={{ marginTop: '0.75rem', fontSize: '0.9rem', color: 'var(--secondary-color)' }}>
-                    {attemptCount} attempt{attemptCount === 1 ? '' : 's'}
-                  </p>
-                  <div className="mini-bars">
-                    {student.results?.slice(0, 3).map((result, index) => (
-                      <span key={result.id ?? index} style={{ height: `${percent(result.score, result.totalQuestions)}%` }} />
-                    ))}
-                  </div>
-                  {latestAttempt ? (
-                    <p style={{ marginTop: '0.75rem', fontSize: '0.9rem', color: 'var(--secondary-color)' }}>
-                      Latest quiz: {latestAttempt.quizTitle ?? `Quiz ${latestAttempt.quizId}`} - {latestAttempt.score}/{latestAttempt.totalQuestions}
-                    </p>
-                  ) : (
-                    <p style={{ marginTop: '0.75rem', fontSize: '0.9rem', color: 'var(--secondary-color)' }}>
-                      No quiz attempts yet.
-                    </p>
-                  )}
-                </article>
-              );
-            })
-          ) : (
-            <div className="empty-state">
-              <span className="eyebrow">No students yet</span>
-              <p>Students assigned to this mentor will appear here once they are linked from signup.</p>
-            </div>
-          )}
+        <div className="runner-actions">
+          <Link className="button soft" to="/create-quiz">New quiz</Link>
+          <button className="button primary" disabled={!filteredStudents.length} onClick={exportCsv} type="button">
+            Export CSV
+          </button>
+        </div>
+      </header>
+
+      <div className="kpi-grid">
+        <article className="kpi-card">
+          <span className="kpi-label">Assigned learners</span>
+          <strong className="kpi-value">{students.length}</strong>
+          <span className="kpi-meta">{activeStudents.length} active</span>
+        </article>
+        <article className="kpi-card">
+          <span className="kpi-label">Cohort average</span>
+          <strong className="kpi-value">{classAverage}%</strong>
+          <span className="kpi-meta">Across {activeStudents.length} learners</span>
+        </article>
+        <article className="kpi-card">
+          <span className="kpi-label">Pass rate</span>
+          <strong className="kpi-value">{passRate}%</strong>
+          <span className="kpi-meta">70% threshold</span>
+        </article>
+        <article className="kpi-card">
+          <span className="kpi-label">Needs attention</span>
+          <strong className="kpi-value">{attentionCount}</strong>
+          <span className="kpi-meta">Below 70% average</span>
+        </article>
+      </div>
+
+      <div className="toolbar-row">
+        <input
+          className="search-input toolbar-search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search by student name or ID..."
+          aria-label="Search assigned students"
+        />
+        <div className="filter-pills" role="tablist" aria-label="Filter students">
+          {[
+            { id: "ALL", label: "All" },
+            { id: "HIGH", label: "Top (85%+)" },
+            { id: "ON_TRACK", label: "On track (70-84%)" },
+            { id: "ATTENTION", label: "Needs review (<70%)" },
+            { id: "NOT_STARTED", label: "Not started" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`filter-pill ${filter === tab.id ? "active" : ""}`}
+              onClick={() => setFilter(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
       </div>
+
+      {loading ? (
+        <div className="empty-state">
+          <span className="eyebrow">Loading</span>
+          <p>Fetching assigned learners and quiz attempts...</p>
+        </div>
+      ) : error ? (
+        <div className="empty-state">
+          <span className="eyebrow">Error</span>
+          <p>{error}</p>
+        </div>
+      ) : filteredStudents.length > 0 ? (
+        <div className="table-shell">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Learner</th>
+                <th>Attempts</th>
+                <th>Latest Assessment</th>
+                <th>Recent Trend</th>
+                <th>Average</th>
+                <th className="align-right">Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredStudents.map((student) => {
+                const attemptCount = student.results?.length ?? 0;
+                const badgeClass =
+                  student.avgScore === null
+                    ? "neutral"
+                    : student.avgScore >= 85
+                      ? "good"
+                      : student.avgScore >= 70
+                        ? "warn"
+                        : "risk";
+
+                return (
+                  <tr key={student.id ?? student.name}>
+                    <td>
+                      <div className="learner-cell">
+                        <span className="avatar-chip">{getInitials(student.name)}</span>
+                        <div>
+                          <strong>{student.name}</strong>
+                          <span>{student.email ?? `ID #${student.id}`}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="tabular">{attemptCount}</td>
+                    <td>
+                      {student.latestAttempt ? (
+                        <div className="latest-cell">
+                          <strong>{student.latestAttempt.quizTitle ?? `Quiz ${student.latestAttempt.quizId}`}</strong>
+                          <span>{student.latestAttempt.score}/{student.latestAttempt.totalQuestions} correct</span>
+                        </div>
+                      ) : (
+                        <span className="muted">No attempts yet</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="mini-bars inline">
+                        {student.results?.length ? (
+                          student.results.slice(0, 4).map((res, idx) => (
+                            <span
+                              key={res.id ?? idx}
+                              style={{ height: `${Math.max(12, percent(res.score, res.totalQuestions))}%` }}
+                              title={`${percent(res.score, res.totalQuestions)}%`}
+                            />
+                          ))
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`badge ${badgeClass}`}>
+                        {student.avgScore === null ? "No data" : `${student.avgScore}%`}
+                      </span>
+                    </td>
+                    <td className="align-right">
+                      <button className="button soft small" onClick={() => setSelectedStudent(student)} type="button">
+                        Inspect
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="empty-state">
+          <span className="eyebrow">No learners found</span>
+          <p>
+            {students.length === 0
+              ? "Students who select you as their mentor during signup will appear here."
+              : "No learners match the current search or filter."}
+          </p>
+        </div>
+      )}
+
+      {selectedStudent && (
+        <div className="modal-backdrop" onClick={() => setSelectedStudent(null)} role="presentation">
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="modal-header">
+              <div className="learner-cell">
+                <span className="avatar-chip">{getInitials(selectedStudent.name)}</span>
+                <div>
+                  <h2>{selectedStudent.name}</h2>
+                  <span>{selectedStudent.email ?? `Learner ID #${selectedStudent.id}`}</span>
+                </div>
+              </div>
+              <button className="button ghost small" onClick={() => setSelectedStudent(null)} type="button">Close</button>
+            </div>
+            <div className="modal-body">
+              {selectedStudent.results?.length ? (
+                <div className="attempt-list">
+                  {selectedStudent.results.map((attempt, idx) => {
+                    const p = percent(attempt.score, attempt.totalQuestions);
+                    return (
+                      <div className="attempt-row" key={attempt.id ?? idx}>
+                        <div>
+                          <strong>{attempt.quizTitle ?? `Quiz ${attempt.quizId}`}</strong>
+                          <span>
+                            {attempt.completedAt ? new Date(attempt.completedAt).toLocaleString() : "Completed"}
+                          </span>
+                        </div>
+                        <div className="attempt-score">
+                          <span className="tabular">{attempt.score}/{attempt.totalQuestions}</span>
+                          <span className={`badge ${p >= 85 ? "good" : p >= 70 ? "warn" : "risk"}`}>{p}%</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="muted">This learner has not submitted any quiz attempts yet.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
 
 function AdminUsers({ currentUser }) {
-  const [accounts, setAccounts] = useState(MOCK_ACCOUNTS);
+  const [accounts, setAccounts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
   const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
-    if (currentUser.role !== "ADMIN") return;
+    if (currentUser.role !== "ADMIN") {
+      setLoading(false);
+      return;
+    }
 
+    setLoading(true);
+    setError("");
     axios
       .get(`${API_BASE_URL}/auth/users`)
       .then((response) => {
         if (Array.isArray(response.data)) {
           setAccounts(response.data.filter((account) => account.role !== "ADMIN"));
+        } else {
+          setAccounts([]);
         }
+        setLoading(false);
       })
-      .catch(() => setAccounts(MOCK_ACCOUNTS));
+      .catch(() => {
+        setAccounts([]);
+        setError("Failed to load user accounts.");
+        setLoading(false);
+      });
   }, [currentUser.role]);
 
   if (currentUser.role !== "ADMIN") {
@@ -1060,28 +1517,42 @@ function AdminUsers({ currentUser }) {
         placeholder="Search users or mentors"
       />
       <div className="account-list">
-        {filteredAccounts.map((account) => (
-          <article className="account-row" key={account.id}>
-            <div>
-              <h3>{account.name}</h3>
-              <p>Account ID {account.id}</p>
-            </div>
-            <span className={`badge ${account.role === "MENTOR" ? "warn" : "good"}`}>{account.role}</span>
-            <button
-              className="button danger"
-              disabled={deletingId === account.id}
-              onClick={() => deleteAccount(account)}
-              type="button"
-            >
-              {deletingId === account.id ? "Deleting..." : "Delete"}
-            </button>
-          </article>
-        ))}
-        {filteredAccounts.length === 0 && (
+        {loading ? (
           <div className="empty-state">
-            <span className="eyebrow">No accounts</span>
-            <p>No users or mentors match your search.</p>
+            <span className="eyebrow">Loading</span>
+            <p>Loading accounts...</p>
           </div>
+        ) : error ? (
+          <div className="empty-state">
+            <span className="eyebrow">Error</span>
+            <p>{error}</p>
+          </div>
+        ) : (
+          <>
+            {filteredAccounts.map((account) => (
+              <article className="account-row" key={account.id}>
+                <div>
+                  <h3>{account.name}</h3>
+                  <p>Account ID {account.id}</p>
+                </div>
+                <span className={`badge ${account.role === "MENTOR" ? "warn" : "good"}`}>{account.role}</span>
+                <button
+                  className="button danger"
+                  disabled={deletingId === account.id}
+                  onClick={() => deleteAccount(account)}
+                  type="button"
+                >
+                  {deletingId === account.id ? "Deleting..." : "Delete"}
+                </button>
+              </article>
+            ))}
+            {filteredAccounts.length === 0 && (
+              <div className="empty-state">
+                <span className="eyebrow">No accounts</span>
+                <p>No users or mentors match your search.</p>
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>
