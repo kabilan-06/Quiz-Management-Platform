@@ -19,9 +19,6 @@ import {
   BADGES,
   addMissedQuestions,
   getDueReviewCards,
-  getProgress,
-  getMasteredReviewCount,
-  levelInfo,
   recordQuizOutcome,
 } from "./utils/progress";
 
@@ -212,7 +209,7 @@ function ProtectedShell({ auth, children }) {
 function Navbar({ user, onLogout }) {
   const navigate = useNavigate();
   const { isDark, toggleTheme } = useTheme();
-  const { language, setLanguage, t } = useLanguage();
+  const { t } = useLanguage();
 
   const logout = () => {
     onLogout();
@@ -236,13 +233,24 @@ function Navbar({ user, onLogout }) {
         {user.role === "USER" && <NavLink to="/results">Results</NavLink>}
         {user.role === "MENTOR" && <NavLink to="/mentor-dashboard">Mentor</NavLink>}
       </nav>
-      <div className="user-chip">
-        <span>{user.name}</span>
-        <strong>{user.role}</strong>
+      <div className="topbar-actions">
+        <button
+          className="icon-button"
+          onClick={toggleTheme}
+          type="button"
+          title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          aria-label="Toggle color theme"
+        >
+          {isDark ? "☀" : "☾"}
+        </button>
+        <div className="user-chip">
+          <span>{user.name}</span>
+          <strong>{user.role}</strong>
+        </div>
+        <button className="button ghost small" onClick={logout} type="button">
+          Log out
+        </button>
       </div>
-      <button className="button ghost" onClick={logout} type="button">
-        Log out
-      </button>
     </header>
   );
 }
@@ -558,61 +566,6 @@ function Home({ user, quizzes, loading, error, onRetry }) {
           </div>
         )}
       </section>
-    </section>
-  );
-}
-
-function ProgressPanel({ userId, role, onReviewDue }) {
-  const progress = getProgress(userId);
-  const level = levelInfo(progress.xp);
-  const dueCount = onReviewDue;
-  const mastered = getMasteredReviewCount(userId);
-
-  if (!progress.history.length) {
-    return (
-      <section className="progress-panel starter">
-        <div className="progress-intro">
-          <span className="eyebrow">Your learning engine</span>
-          <h2>Earn XP, build a streak, unlock badges.</h2>
-          <p>
-            Every quiz you finish is worth XP and keeps your daily streak alive —
-            and every question you miss becomes a flashcard that resurfaces right
-            before you would forget it.
-          </p>
-        </div>
-        {role === "USER" && <Link className="button primary" to="/take-quiz">Start earning XP</Link>}
-      </section>
-    );
-  }
-
-  return (
-    <section className="progress-panel">
-      <div className="progress-head">
-        <div>
-          <span className="eyebrow">Your learning engine</span>
-          <h2>Level {level.level} · {level.title}</h2>
-          <p>{progress.xp} XP total · {progress.xpIntoLevel}/{level.xpForNextLevel} XP to {level.nextTitle}</p>
-        </div>
-        <div className="progress-quickstats">
-          <span className="streak-chip">🔥 {progress.streak.count} day streak</span>
-          {dueCount > 0 && <Link className="pill reward" to="/review">{dueCount} cards due</Link>}
-          {mastered > 0 && <span className="pill">{mastered} mastered</span>}
-        </div>
-      </div>
-      <div className="xp-track"><span style={{ width: `${level.percentToNext}%` }} /></div>
-      <div className="badge-shelf">
-        {BADGES.map((badge) => (
-          <span
-            className={`badge-chip ${progress.badges.includes(badge.id) ? "unlocked" : "locked"}`}
-            key={badge.id}
-            title={badge.hint}
-          >
-            <span aria-hidden="true" className="badge-icon">{badge.icon}</span>
-            <strong>{badge.label}</strong>
-            <em>{progress.badges.includes(badge.id) ? "Unlocked" : badge.hint}</em>
-          </span>
-        ))}
-      </div>
     </section>
   );
 }
