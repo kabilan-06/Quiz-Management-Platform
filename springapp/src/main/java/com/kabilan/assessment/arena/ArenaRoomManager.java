@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 @Component
 public class ArenaRoomManager {
 
-    private static final Logger log = LoggerFactory.getLogger(ArenaRoomManager.java);
+    private static final Logger log = LoggerFactory.getLogger(ArenaRoomManager.class);
 
     private final SimpMessagingTemplate messagingTemplate;
     private final Map<String, ArenaRoom> activeRooms = new ConcurrentHashMap<>();

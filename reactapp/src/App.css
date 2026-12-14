@@ -140,6 +140,25 @@ h3 {
   align-items: center;
   justify-content: center;
   padding: 2rem;
+  min-height: 100vh;
+}
+
+.auth-page.compact .auth-panel {
+  width: min(100%, 440px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: clamp(1.5rem, 4vw, 2.25rem);
+}
+
+.auth-brand-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 800;
+  font-size: 1.05rem;
+  margin-bottom: 1.25rem;
 }
 
 .auth-art {

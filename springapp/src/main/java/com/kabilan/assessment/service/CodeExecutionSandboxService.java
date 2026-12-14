@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 @Service
 public class CodeExecutionSandboxService {
 
-    private static final Logger log = LoggerFactory.getLogger(CodeExecutionSandboxService.java);
+    private static final Logger log = LoggerFactory.getLogger(CodeExecutionSandboxService.class);
     private static final long DEFAULT_TIMEOUT_MS = 4000;
 
     // Disallowed system API calls and reflection hazards

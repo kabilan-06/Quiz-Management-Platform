@@ -141,21 +141,8 @@ function useCurrentUser() {
   return { user, login, logout };
 }
 
-function useTheme() {
-  const [theme, setTheme] = useState(() => localStorage.getItem("qf-theme") || "dark");
-
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("qf-theme", theme);
-  }, [theme]);
-
-  const toggle = () => setTheme((prev) => (prev === "dark" ? "light" : "dark"));
-  return { theme, toggle };
-}
-
 function App() {
   const auth = useCurrentUser();
-  const { theme, toggle: toggleTheme } = useTheme();
   const [quizzes, setQuizzes] = useState([]);
   const [quizzesLoading, setQuizzesLoading] = useState(true);
   const [quizzesError, setQuizzesError] = useState("");
@@ -188,7 +175,7 @@ function App() {
         <Route
           path="/*"
           element={
-            <ProtectedShell auth={auth} theme={theme} onToggleTheme={toggleTheme}>
+            <ProtectedShell auth={auth}>
               <Routes>
                 <Route path="/home" element={<Home user={auth.user} quizzes={quizzes} loading={quizzesLoading} error={quizzesError} onRetry={loadQuizzes} />} />
                 <Route path="/create-quiz" element={<QuizForm onCreated={(quiz) => setQuizzes((items) => [normalizeQuiz(quiz, items.length), ...items])} />} />
@@ -211,18 +198,18 @@ function App() {
   );
 }
 
-function ProtectedShell({ auth, theme, onToggleTheme, children }) {
+function ProtectedShell({ auth, children }) {
   if (!auth.user) return <Navigate to="/" replace />;
 
   return (
     <div className="app-shell">
-      <Navbar user={auth.user} onLogout={auth.logout} theme={theme} onToggleTheme={onToggleTheme} />
+      <Navbar user={auth.user} onLogout={auth.logout} />
       <main className="app-main">{children}</main>
     </div>
   );
 }
 
-function Navbar({ user, onLogout, theme, onToggleTheme }) {
+function Navbar({ user, onLogout }) {
   const navigate = useNavigate();
   const { isDark, toggleTheme } = useTheme();
   const { language, setLanguage, t } = useLanguage();
@@ -270,85 +257,6 @@ function NavLink({ to, children }) {
   );
 }
 
-const ROLE_SHOWCASE = {
-  USER: {
-    label: "Student",
-    title: "Focused, timed assessments",
-    summary: "Navigate questions with keyboard shortcuts (1-4), flag tricky items for review, and inspect live quiz standings.",
-    metrics: [
-      { k: "Shortcuts", v: "1-4 / ← →" },
-      { k: "Pass mark", v: "70%" },
-      { k: "Auto-save", v: "Instant" },
-    ],
-  },
-  MENTOR: {
-    label: "Mentor",
-    title: "Cohort analytics & gradebook",
-    summary: "Filter learners by mastery tier, spot who needs review early, inspect full attempt timelines, and export CSV reports.",
-    metrics: [
-      { k: "Filters", v: "4 tiers" },
-      { k: "Export", v: "CSV ready" },
-      { k: "Drilldown", v: "Per learner" },
-    ],
-  },
-  ADMIN: {
-    label: "Admin",
-    title: "Assessment & user governance",
-    summary: "Publish new quizzes, author multi-option questions, and manage student and mentor accounts from one console.",
-    metrics: [
-      { k: "Authoring", v: "Live sync" },
-      { k: "Accounts", v: "Role-based" },
-      { k: "Access", v: "Protected" },
-    ],
-  },
-};
-
-function AuthShowcase() {
-  const [activeRole, setActiveRole] = useState("USER");
-  const current = ROLE_SHOWCASE[activeRole];
-
-  return (
-    <section className="auth-art" aria-label="Platform capabilities">
-      <div className="auth-art-grid" aria-hidden="true" />
-      <div className="auth-showcase">
-        <div className="showcase-brand">
-          <span className="brand-mark">QF</span>
-          <span>QuizForge Assessment Engine</span>
-        </div>
-
-        <div className="showcase-tabs" role="tablist" aria-label="Preview workspace by role">
-          {Object.entries(ROLE_SHOWCASE).map(([key, item]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={activeRole === key}
-              className={`showcase-tab ${activeRole === key ? "active" : ""}`}
-              onClick={() => setActiveRole(key)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="showcase-card">
-          <span className="eyebrow">{current.label} workspace</span>
-          <h2>{current.title}</h2>
-          <p>{current.summary}</p>
-          <div className="showcase-metrics">
-            {current.metrics.map((m) => (
-              <div className="showcase-metric" key={m.k}>
-                <span>{m.k}</span>
-                <strong>{m.v}</strong>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function Login({ auth }) {
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: "", password: "" });
@@ -381,12 +289,14 @@ function Login({ auth }) {
   if (auth.user) return <Navigate to="/home" replace />;
 
   return (
-    <main className="auth-page">
-      <AuthShowcase />
+    <main className="auth-page compact">
       <section className="auth-panel">
-        <span className="eyebrow">Sign in</span>
-        <h1>Welcome back</h1>
-        <p className="muted">Enter your credentials to open your workspace.</p>
+        <div className="auth-brand-row">
+          <span className="brand-mark">QF</span>
+          <span>QuizForge</span>
+        </div>
+        <h1>Sign in</h1>
+        <p className="muted">Enter your credentials to continue.</p>
         {error && <div className="notice error">{error}</div>}
         <form className="stack" onSubmit={doLogin}>
           <label>
@@ -394,7 +304,6 @@ function Login({ auth }) {
             <input
               value={form.email}
               onChange={(event) => setForm({ ...form, email: event.target.value })}
-              placeholder="you@example.com"
               type="email"
               autoComplete="email"
               required
@@ -406,7 +315,6 @@ function Login({ auth }) {
               <input
                 value={form.password}
                 onChange={(event) => setForm({ ...form, password: event.target.value })}
-                placeholder="Enter your password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
                 required
@@ -1018,7 +926,71 @@ function QuizRunner({ quizzes, user }) {
 
 function QuizResult({ user }) {
   const stored = sessionStorage.getItem("latestQuizResult");
-  const result = stored ? JSON.parse(stored) : { quizTitle: "Quiz", score: 4, totalQuestions: 5, completedAt: new Date().toISOString() };
+  const result = (() => {
+    try {
+      return stored ? JSON.parse(stored) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const bonus = (() => {
+    try {
+      const raw = sessionStorage.getItem("latestQuizBonus");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [boardLoading, setBoardLoading] = useState(Boolean(result?.quizId));
+  const dueCount = user?.id ? getDueReviewCards(user.id).length : 0;
+
+  useEffect(() => {
+    if (!result?.quizId) {
+      setBoardLoading(false);
+      return;
+    }
+
+    let active = true;
+    setBoardLoading(true);
+    axios
+      .get(`${API_BASE_URL}/quiz-attempts/quizzes/${result.quizId}/attempts`)
+      .then((response) => {
+        if (!active) return;
+        const rows = Array.isArray(response.data) ? response.data : [];
+        const sorted = [...rows].sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          return new Date(a.completedAt || 0) - new Date(b.completedAt || 0);
+        });
+        setLeaderboard(sorted.slice(0, 5));
+        setBoardLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setLeaderboard([]);
+        setBoardLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [result?.quizId]);
+
+  if (!result) {
+    return (
+      <div className="empty-state">
+        <span className="eyebrow">No recent submission</span>
+        <p>Complete a quiz to view your score breakdown and ranking.</p>
+        <div className="runner-actions centered">
+          <Link className="button primary" to="/take-quiz">Browse quizzes</Link>
+          <Link className="button soft" to="/results">View history</Link>
+        </div>
+      </div>
+    );
+  }
+
   const scorePercent = percent(result.score, result.totalQuestions);
   const passed = scorePercent >= 70;
 
